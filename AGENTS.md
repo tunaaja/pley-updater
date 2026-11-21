@@ -77,6 +77,11 @@ asked to.
 
 (Newest on top, symptom -> cause -> fix.)
 
+- 2026-11-21: GitHub Actions -ajo v1.1 kaatui virheeseen "yes: standard output: Broken pipe"
+  (exit 1; sama juurisyy kuin paikallinen exit 141) -> korjaus: build.sh:ssa `set +o pipefail` /
+  `set -o pipefail` `yes | sdkmanager --licenses` -rivin ympärille. Korjauksen jälkeen ajo
+  onnistui ja julkaisi releasen v1.1 (pley-paivitys-1.1.apk, allekirjoitettu release.keystorella,
+  cert SHA-256 6304ddb1...).
 - 2026-11-21: Rakennus onnistui: pley-paivitys-1.1.apk (versionCode 2), allekirjoitettu
   debug.keystoren avaimella (CN=Pley Paivitys). Käytetyt versiot: OpenJDK 21.0.13.1
   (javac 21.0.13.1), Android SDK platform android-35, build-tools 36.0.0 — aarch64:lla

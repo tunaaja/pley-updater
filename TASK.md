@@ -55,4 +55,7 @@
   is not set up yet and say so).
 - Mark this task DONE with today's date below.
 
-Status: —
+Status: DONE 2026-11-21 — APK pley-paivitys-1.1.apk rakennettu (aarch64, build-tools 36.0.0),
+repo tunaaja/pley-paivitys luotu, main + tag v1.1 pushattu, Actions julkaisi releasen v1.1
+(pley-paivitys-1.1.apk, release-allekirjoitus). TV-asennus jää käyttäjälle (release-sivulta +
+Send Files to TV).
