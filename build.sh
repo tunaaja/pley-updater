@@ -55,7 +55,13 @@ if [ ! -f "$PLAT" ]; then
     rm -rf "$SDK/cmdline-tools/latest"
     mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
   fi
+  # pipefail pois tältä riviltä: `yes` kuolee SIGPIPE:een (141) kun sdkmanager
+  # päättyy, ja pipefail+set -e luulisi sen virheeksi. Ilman pipefailia putken
+  # tila on sdkmanagerin oma (oikeanpuoleisin), joten todelliset virheet
+  # pysyvät havaittavina.
+  set +o pipefail
   yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null
+  set -o pipefail
   "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" \
     "platforms;android-$API" "build-tools;$BT" >/dev/null
 
