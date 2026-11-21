@@ -1,0 +1,9 @@
+.aider*
+*.apk
+build/
+debug.keystore
+# Ei koskaan gitiin:
+*.keystore
+# paikalliset apurit
+release.keystore
+src/fi/pleyupdate/Config.java
