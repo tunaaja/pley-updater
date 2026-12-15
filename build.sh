@@ -9,7 +9,7 @@
 # siitä, ja Pley-päivitys-sovellus vertaa sitä omaan versioonsa.
 #
 # Sovelluksen itsensä päivitystarkistus (repo on julkinen, ei tokenia):
-#   ~/.config/pley-paivitys/repo    = esim. tunnus/pley-paivitys
+#   ~/.config/pley-paivitys/repo    = esim. tunaaja/pley-updater
 #   (tai ympäristömuuttuja REPO_SLUG; se voittaa)
 #
 # Allekirjoitus: käyttää projektikansion release.keystorea jos on, muuten
@@ -34,7 +34,7 @@ fi
 OUT="pley-paivitys-$VERSION.apk"
 
 CFG_DIR="$HOME/.config/pley-paivitys"
-REPO_SLUG="${REPO_SLUG:-$(cat "$CFG_DIR/repo" 2>/dev/null || echo "OMISTAJA/pley-paivitys")}"
+REPO_SLUG="${REPO_SLUG:-$(cat "$CFG_DIR/repo" 2>/dev/null || echo "tunaaja/pley-updater")}"
 
 if ! command -v javac >/dev/null 2>&1; then
   echo "JDK puuttuu: asennetaan..."

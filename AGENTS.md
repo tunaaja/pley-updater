@@ -24,7 +24,7 @@ after a factory reset of) that APK.
   (version comes from AndroidManifest.xml)
 - Clean rebuild: `rm -rf build && ./build.sh`
 - One-time repo bootstrap: `./init-repo.sh` creates the public GitHub repo
-  <owner>/pley-paivitys, an SSH deploy key + origin remote, the
+  <owner>/pley-updater, an SSH deploy key + origin remote, the
   KEYSTORE_BASE64 Actions secret and the first commit/push. Requires only
   the gh CLI logged in (`gh auth status`). The repo is public: the app's
   self-update needs no token.
@@ -77,6 +77,12 @@ asked to.
 
 (Newest on top, symptom -> cause -> fix.)
 
+- 2026-12-15: Repo made public and renamed tunaaja/pley-updater; token system
+  removed (no PAT, no UPDATER_TOKEN, no local token file); old releases
+  deleted (v1.1/v1.2 APKs embedded a revoked PAT); README in English with
+  AI-assistance disclosure. GitHub API 301-redirects the old name, so TVs on
+  v1.3/v1.4 keep self-updating. Note: the APK asset prefix stays
+  pley-paivitys-<version>.apk (the app matches that prefix).
 - 2026-12-15: repo public, token system removed, old PAT revoked, releases
   v1.1/v1.2 deleted. UpdateActivity: no Authorization header anywhere,
   updater asset via browser_download_url, download() single no-auth

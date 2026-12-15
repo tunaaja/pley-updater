@@ -8,14 +8,14 @@
 #   (Repo on julkinen: self-update ei tarvitse PAT-tokenia lainkaan.)
 #
 # Mitä tekee:
-#   1. Luo julkisen repon OWNER/pley-paivitys (jos ei ole olemassa)
+#   1. Luo julkisen repon OWNER/pley-updater (jos ei ole olemassa)
 #   2. git init + origin SSH-remoteen (oma deploy-avain, write-oikeus,
 #      jota git-sync-projects.sh ja cron käyttävät)
 #   3. Asettaa Actions-secretn KEYSTORE_BASE64 (allekirjoitusavain)
 #   4. Kirjoittaa ~/.config/pley-paivitys/repo (self-update lukee sen)
 #   5. Tekee ensimmäisen commitin ja pushin
 #
-# Käyttö:  ./init-repo.sh [OMISTAJA/pley-paivitys]
+# Käyttö:  ./init-repo.sh [OMISTAJA/pley-updater]
 #          (ilman argumenttia käyttää ~/.config/pley-paivitys/repo:tä tai
 #           gh-kirjautuneen tunnuksen oletusta)
 set -euo pipefail
@@ -35,7 +35,7 @@ if ! gh auth status >/dev/null 2>&1; then
 fi
 
 if [ -z "$SLUG" ]; then
-  SLUG="$(gh api user --jq .login)/pley-paivitys"
+  SLUG="$(gh api user --jq .login)/pley-updater"
 fi
 OWNER="${SLUG%%/*}"
 REPO="${SLUG#*/}"

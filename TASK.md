@@ -28,7 +28,7 @@
   yet. Check `gh auth status`: if the gh CLI is not logged in, stop and ask
   the user to run `gh auth login` first — that step is the user's alone.
   Then run `./init-repo.sh` (present for approval): it creates the private
-  repo <owner>/pley-paivitys, the SSH deploy-key remote, Actions secrets
+  repo <owner>/pley-updater, the SSH deploy-key remote, Actions secrets
   and the first push. If ~/.config/pley-paivitys/token is missing, stop and
   ask the user to create the fine-grained PAT (Contents: read-only, this
   repo only) in the browser and save it there; the script sets the
@@ -56,6 +56,6 @@
 - Mark this task DONE with today's date below.
 
 Status: DONE 2026-11-21 — APK pley-paivitys-1.1.apk rakennettu (aarch64, build-tools 36.0.0),
-repo tunaaja/pley-paivitys luotu, main + tag v1.1 pushattu, Actions julkaisi releasen v1.1
+repo tunaaja/pley-updater luotu, main + tag v1.1 pushattu, Actions julkaisi releasen v1.1
 (pley-paivitys-1.1.apk, release-allekirjoitus). TV-asennus jää käyttäjälle (release-sivulta +
 Send Files to TV).
