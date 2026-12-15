@@ -37,16 +37,15 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * "Pley-päivitys" -kuvake Android TV:hen.
+ * "Pley Updater" icon for Android TV.
  *
- * Järjestys: 1) tarkistetaan onko Pley-päivityksestä itsestään uudempi
- * versio GitHub-repon viimeisimmässä julkaisussa (token valinnainen,
- * Config.java); jos on, ladataan ja asennetaan se ensin, ja käyttäjä
- * avaa kuvakkeen uudelleen. 2) muuten haetaan Pleyn uusin Android-APK
- * GitHub-julkaisuista ja asennetaan se. Ajan tasalla olevasta versiosta
- * kerrotaan ja sulkeudutaan itsestään. Android vaatii aina yhden
- * "Asenna"-vahvistuksen ruudulta: täysin hiljaista asennusta ei ole ilman
- * root-oikeuksia.
+ * Order: 1) check whether the updater itself has a newer version in the
+ * GitHub repo's latest release (token optional, Config.java); if so, show
+ * that release's notes and install it first, then the user reopens the
+ * icon. 2) otherwise fetch Pley's newest Android APK release, show its
+ * notes, and install it. An up-to-date version is reported and the activity
+ * closes itself. Android always requires one "Install" confirmation on
+ * screen: a fully silent install is impossible without root.
  */
 public class UpdateActivity extends Activity {
 
@@ -67,7 +66,7 @@ public class UpdateActivity extends Activity {
         public void onReceive(Context context, Intent intent) {
             int st = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, Integer.MIN_VALUE);
             if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                // Järjestelmän vahvistusdialogi: käyttäjä painaa "Asenna".
+                // System confirmation dialog: the user taps "Install".
                 Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
                 if (confirm != null) {
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -76,15 +75,15 @@ public class UpdateActivity extends Activity {
             } else if (st == PackageInstaller.STATUS_SUCCESS) {
                 new File(getCacheDir(), "pley.apk").delete();
                 if (selfUpdated) {
-                    show("Pley-päivitys päivitetty!\n"
-                            + "Avaa kuvake uudelleen: se jatkaa Pleyn päivityksellä.");
+                    show("Pley Updater updated!\n"
+                            + "Reopen the icon: it will continue with the Pley update.");
                 } else {
-                    show("Pley " + nz(installedPleyVersion(), "") + " päivitetty!\n"
-                            + "Paina takaisin-nappia ja avaa Pley.");
+                    show("Pley " + nz(installedPleyVersion(), "") + " updated!\n"
+                            + "Press Back and open Pley.");
                 }
             } else {
                 String m = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-                show("Asennus ei onnistunut"
+                show("Install failed"
                         + (m != null && !m.isEmpty() ? "\n(" + m + ")" : ""));
             }
         }
@@ -109,32 +108,32 @@ public class UpdateActivity extends Activity {
         registerStatusReceiver();
 
         if (!getPackageManager().canRequestPackageInstalls()) {
-            show("Salli ensin asennus tuntemattomista lähteistä:\n\n"
-                    + "Asetukset > Sovellukset > Tietoturva ja rajoitukset >\n"
-                    + "Asenna tuntemattomia sovelluksia > Pley-päivitys > Salli\n\n"
-                    + "Asetukset aukeavat nyt. Palaa sitten tähän kuvakkeeseen.");
+            show("Allow installs from unknown sources first:\n\n"
+                    + "Settings > Apps > Special app access >\n"
+                    + "Install unknown apps > Pley Updater > Allow\n\n"
+                    + "Settings opens now. Then come back to this icon.");
             try {
                 startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:" + getPackageName())));
             } catch (Exception ignored) {
-                // Ei asetuspaneelia: ohje näkyy tekstinä yllä.
+                // No settings panel: the instructions above stay on screen.
             }
             return;
         }
 
-        show("Tarkistetaan päivityksiä…");
+        show("Checking for updates…");
         new Thread(this::runTask).start();
     }
 
     private void runTask() {
-        // --- 1) Oma päivitystarkistus (aina kun REPO_SLUG asetettu) ---
+        // --- 1) Self-update check (whenever REPO_SLUG is set) ---
         if (Config.REPO_SLUG.length() > 0) {
             String mine = myVersion();
             JSONObject upd = null;
             try {
                 upd = findLatestUpdaterRelease();
             } catch (Exception e) {
-                // Oma tarkistus ei saa estää Pleyn päivitystä: jatketaan.
+                // A failed self-check must not block the Pley update: continue.
             }
             if (upd != null) {
                 String newest;
@@ -143,71 +142,83 @@ public class UpdateActivity extends Activity {
                 } catch (Exception e) {
                     newest = null;
                 }
-                if (newest != null && isNewer(newest, mine)) {
-                    try {
-                        show("Päivitetään Pley-päivitys itse " + mine + " → " + newest + "…");
-                        File apk = download(upd.getString("url"), true);
-                        selfUpdated = true;
-                        install(apk);
-                        show("Paina Asenna ruudulta. Kun asennus on valmis,\n"
-                                + "avaa Pley-päivitys uudelleen: se jatkaa Pleyn tarkistuksella.");
-                    } catch (Exception e) {
-                        String m = e.getMessage();
-                        show("Oma päivitys ei onnistunut:\n"
-                                + (m == null || m.isEmpty() ? e.toString() : m)
-                                + "\n\nPaina takaisin-nappia ja yritä uudelleen.");
-                    }
+                String url = upd.optString("url", "");
+                if (newest != null && !url.isEmpty() && isNewer(newest, mine)) {
+                    // Show the updater release's notes first; install on Install.
+                    showReleaseNotes(true, newest, mine, upd.optString("body", ""),
+                            upd.optString("tag", ""), upd.optString("published", ""), url);
                     return;
                 }
             }
         }
 
-        // --- 2) Pleyn päivitystarkistus ---
+        // --- 2) Pley update check ---
         try {
             JSONObject rel = findLatestPleyRelease();
             String newest = rel.getString("version");
             String url = rel.getString("url");
             String body = rel.optString("body", "");
+            String tag = rel.optString("tag", "");
+            String published = rel.optString("published", "");
             String installed = installedPleyVersion();
 
-            if (installed != null && installed.equals(newest)) {
-                // Jos updater päivittyi juuri äsken, tämä näkyy vasta uudelleenavauksessa.
-                show("Pley " + newest + " on jo ajan tasalla.");
+            if (installed != null && !isNewer(newest, installed)) {
+                // If the updater just updated itself, this shows on the next open.
+                show("Pley " + newest + " is already up to date.");
                 finishSoon(2500);
                 return;
             }
 
-            // Näytä ensin julkaisun muistiinpanot; asennus vasta Asenna-painikkeesta.
-            showReleaseNotes(newest, installed, body, url);
+            // Show the release notes first; install only from the Install button.
+            showReleaseNotes(false, newest, installed, body, tag, published, url);
         } catch (Exception e) {
             String m = e.getMessage();
-            show("Pleyn päivitys ei onnistunut:\n"
+            show("Pley update failed:\n"
                     + (m == null || m.isEmpty() ? e.toString() : m));
         }
     }
 
-    /** Lataa ja asenna Pleyn APK (ajetaan taustasäikeessä). */
+    /** Downloads and installs the Pley APK (background thread). */
     private void runInstall(String url) {
         try {
-            String target = "Pley " + nz(installedPleyVersion(), "?");
-            show("Ladataan " + target + "…");
+            show("Downloading Pley…");
             File apk = download(url, false);
-            show("Käynnistetään asennus…");
+            show("Starting install…");
             install(apk);
-            show("Vahvista asennus ruudulta (Asenna).");
+            show("Confirm the install on screen (Install).");
         } catch (Exception e) {
             String m = e.getMessage();
-            show("Pleyn päivitys ei onnistunut:\n"
+            show("Pley update failed:\n"
                     + (m == null || m.isEmpty() ? e.toString() : m));
+        }
+    }
+
+    /** Downloads and installs the updater APK itself (background thread). */
+    private void runSelfInstall(String url) {
+        try {
+            show("Downloading updater…");
+            File apk = download(url, true);
+            selfUpdated = true;
+            show("Starting install…");
+            install(apk);
+            show("Tap Install on screen. Once done, reopen this icon:\n"
+                    + "it will continue with the Pley check.");
+        } catch (Exception e) {
+            String m = e.getMessage();
+            show("Updater self-update failed:\n"
+                    + (m == null || m.isEmpty() ? e.toString() : m)
+                    + "\n\nPress Back and try again.");
         }
     }
 
     /**
-     * Näyttää uuden Pleyn julkaisun muistiinpanot ennen asennusta:
-     * versionumero, vieritettävä muutosluettelo ja Asenna/Ohita-painikkeet.
+     * Shows a release's notes before installing: version number, scrollable
+     * changelog and Install/Skip buttons. selfUpdate=true -> the updater's
+     * own release, false -> Pley's release.
      */
-    private void showReleaseNotes(final String newest, final String installed,
-                                  String body, final String url) {
+    private void showReleaseNotes(final boolean selfUpdate, final String newest,
+                                  final String installed, String body, String tag,
+                                  String published, final String url) {
         main.post(new Runnable() {
             @Override public void run() {
                 LinearLayout col = new LinearLayout(UpdateActivity.this);
@@ -218,7 +229,8 @@ public class UpdateActivity extends Activity {
                 TextView title = new TextView(UpdateActivity.this);
                 title.setTextColor(Color.rgb(226, 232, 240));
                 title.setTextSize(30);
-                title.setText("Uusi Pley-versio: " + newest);
+                title.setText((selfUpdate ? "New updater version: " : "New Pley version: ")
+                        + newest);
                 col.addView(title, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -228,14 +240,17 @@ public class UpdateActivity extends Activity {
                 sub.setTextSize(18);
                 sub.setPadding(0, 10, 0, 24);
                 sub.setText(installed == null
-                        ? "Pleytä ei ole asennettu — asennetaan versio " + newest + "."
-                        : "Asennettu nyt: " + installed + "  →  päivitys: " + newest);
+                        ? "Pley is not installed — installing version " + newest + "."
+                        : "Installed: " + installed + "  →  update: " + newest);
                 col.addView(sub, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT));
 
+                String date = published != null && published.length() >= 10
+                        ? published.substring(0, 10) : nz(published, "");
                 String notes = body == null || body.trim().isEmpty()
-                        ? "Julkaisussa ei ole muistiinpanoja."
+                        ? nz(tag, "release") + (date.isEmpty() ? "" : " (" + date + ")")
+                                + "\nNo release notes."
                         : body.trim();
                 TextView changelog = new TextView(UpdateActivity.this);
                 changelog.setTextColor(Color.rgb(203, 213, 225));
@@ -255,7 +270,7 @@ public class UpdateActivity extends Activity {
                 buttons.setGravity(Gravity.CENTER);
 
                 Button installBtn = new Button(UpdateActivity.this);
-                installBtn.setText("Asenna");
+                installBtn.setText("Install");
                 installBtn.setTextSize(20);
                 installBtn.setTextColor(Color.rgb(13, 27, 42));
                 installBtn.setBackgroundColor(Color.rgb(34, 197, 94));
@@ -265,13 +280,16 @@ public class UpdateActivity extends Activity {
                         col.setVisibility(View.GONE);
                         statusView.setVisibility(View.VISIBLE);
                         new Thread(new Runnable() {
-                            @Override public void run() { runInstall(url); }
+                            @Override public void run() {
+                                if (selfUpdate) runSelfInstall(url);
+                                else runInstall(url);
+                            }
                         }).start();
                     }
                 });
 
                 Button skipBtn = new Button(UpdateActivity.this);
-                skipBtn.setText("Ohita");
+                skipBtn.setText("Skip");
                 skipBtn.setTextSize(20);
                 skipBtn.setTextColor(Color.rgb(226, 232, 240));
                 skipBtn.setBackgroundColor(Color.rgb(51, 65, 85));
@@ -282,8 +300,9 @@ public class UpdateActivity extends Activity {
                 skipLp.setMargins(32, 0, 0, 0);
                 skipBtn.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
-                        show("Ohitettu — Pley pysyy versiossa "
-                                + nz(installed, "asentamatta") + ".");
+                        show(selfUpdate
+                                ? "Skipped — updater stays on " + nz(installed, "?") + "."
+                                : "Skipped — Pley stays on " + nz(installed, "not installed") + ".");
                         finishSoon(2500);
                     }
                 });
@@ -323,11 +342,11 @@ public class UpdateActivity extends Activity {
     }
 
     /**
-     * Pley-päivityksen oma uusin julkaisu. Authorization-otsake lähetetään
-     * vain jos token on asetettu: yksityinen repo vaatii sen, julkinen
-     * toimii myös ilman. Palauttaa version assetin nimestä ja
-     * latausosoitteena assetin API-URL:n (browser_download_url ei toimi
-     * yksityisessä repossa).
+     * The updater's own latest release. The Authorization header is sent only
+     * when a token is set: a private repo requires it, a public one works
+     * without. Returns the version parsed from the asset name, plus the
+     * asset's API URL (browser_download_url does not work for private repos),
+     * and the release's body/tag_name/published_at for the notes screen.
      */
     private JSONObject findLatestUpdaterRelease() throws Exception {
         HttpURLConnection c = open("https://api.github.com/repos/"
@@ -337,10 +356,10 @@ public class UpdateActivity extends Activity {
         }
         try {
             if (c.getResponseCode() != 200) {
-                throw new IllegalStateException("GitHub vastasi HTTP " + c.getResponseCode());
+                throw new IllegalStateException("GitHub returned HTTP " + c.getResponseCode());
             }
-            JSONArray assets = new JSONObject(new String(readAll(c.getInputStream()), "UTF-8"))
-                    .getJSONArray("assets");
+            JSONObject rel = new JSONObject(new String(readAll(c.getInputStream()), "UTF-8"));
+            JSONArray assets = rel.getJSONArray("assets");
             for (int j = 0; j < assets.length(); j++) {
                 JSONObject a = assets.getJSONObject(j);
                 String name = a.getString("name");
@@ -348,26 +367,29 @@ public class UpdateActivity extends Activity {
                     return new JSONObject()
                             .put("version", name.substring("pley-paivitys-".length(),
                                     name.length() - ".apk".length()))
-                            .put("url", a.getString("url"));
+                            .put("url", a.getString("url"))
+                            .put("body", rel.optString("body", ""))
+                            .put("tag", rel.optString("tag_name", ""))
+                            .put("published", rel.optString("published_at", ""));
                 }
             }
         } finally {
             c.disconnect();
         }
-        throw new IllegalStateException("Ei pley-paivitys-*.apk:ta viimeisimmässä julkaisussa.");
+        throw new IllegalStateException("No pley-paivitys-*.apk in the latest release.");
     }
 
     /**
-     * Pleyn uusin julkaisu, jossa on pley-android-x.y.z.apk.
-     * Osa julkaisuista on pelkkiä palvelinjulkaisuja ilman Android-APK:ta,
-     * joten käydään läpi 15 uusinta ja palautetaan ensimmäinen osuma.
+     * Pley's newest release that has a pley-android-x.y.z.apk asset.
+     * Some releases are server-only without an Android APK, so the 15
+     * newest are scanned and the first match is returned.
      */
     private JSONObject findLatestPleyRelease() throws Exception {
         HttpURLConnection c = open(PLEY_RELEASES_API);
         try {
             if (c.getResponseCode() != 200) {
-                throw new IllegalStateException("GitHub vastasi HTTP " + c.getResponseCode()
-                        + " (rajapinnalla on tuntikohtainen raja, yritä hetken päästä uudelleen).");
+                throw new IllegalStateException("GitHub returned HTTP " + c.getResponseCode()
+                        + " (API rate limit hit, retry in a moment).");
             }
             JSONArray releases = new JSONArray(new String(readAll(c.getInputStream()), "UTF-8"));
             for (int i = 0; i < releases.length(); i++) {
@@ -381,7 +403,9 @@ public class UpdateActivity extends Activity {
                                 .put("version", name.substring("pley-android-".length(),
                                         name.length() - ".apk".length()))
                                 .put("url", a.getString("browser_download_url"))
-                                .put("body", rel.optString("body", ""));
+                                .put("body", rel.optString("body", ""))
+                                .put("tag", rel.optString("tag_name", ""))
+                                .put("published", rel.optString("published_at", ""));
                     }
                 }
             }
@@ -389,10 +413,10 @@ public class UpdateActivity extends Activity {
             c.disconnect();
         }
         throw new IllegalStateException(
-                "Ei pley-android-*.apk -tiedostoa viimeaikaisissa julkaisuissa.");
+                "No pley-android-*.apk asset in recent releases.");
     }
 
-    /** true jos remote on numeroversioSuurempi kuin local ("1.2" > "1.1.9"). */
+    /** true if remote is a numerically newer version than local ("1.2" > "1.1.9"). */
     private static boolean isNewer(String remote, String local) {
         if (remote == null || local == null || remote.equals(local)) return false;
         String[] a = remote.split("\\.");
@@ -442,7 +466,7 @@ public class UpdateActivity extends Activity {
                     int pct = (int) (done * 100 / total);
                     if (pct / 10 != lastDecile) {
                         lastDecile = pct / 10;
-                        show("Ladataan… " + pct + " %");
+                        show("Downloading… " + pct + " %");
                     }
                 }
             }
@@ -469,8 +493,8 @@ public class UpdateActivity extends Activity {
             out.close();
 
             Intent status = new Intent(STATUS_ACTION).setPackage(getPackageName());
-            // Järjestelmä täyttää tilatiedot PendingIntentiin, joten tämä ei
-            // saa olla IMMUTABLE (Android 12+ vaatii FLAG_MUTABLE-asennuksissa).
+            // The system fills the status extras into the PendingIntent, so it
+            // must not be IMMUTABLE (Android 12+ requires FLAG_MUTABLE here).
             PendingIntent pi = PendingIntent.getBroadcast(this, 0, status,
                     PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             session.commit(pi.getIntentSender());

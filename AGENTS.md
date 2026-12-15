@@ -77,6 +77,11 @@ asked to.
 
 (Newest on top, symptom -> cause -> fix.)
 
+- 2026-12-15: v1.3 — oma päivitys näyttää nyt saman muistiinpanoruudun kuin Pley
+  (Install/Skip) ennen asennusta; updater-releaseen lisätty body/tag_name/published_at.
+  Koko UI käännetty englanniksi (repo voi mennä julkiseksi): app_name "Pley Updater".
+  Pleyn ajantasaisuusehto muutettu: `installed != null && !isNewer(newest, installed)`
+  (pelkkä equals tarjosi myös "downgradea"). Tyhjä body -> "<tag> (<date>)\nNo release notes."
 - 2026-12-15: v1.2 — oma päivitystarkistus toimii nyt myös ilman tokenia
   (ehto `Config.REPO_SLUG.length() > 0`, Authorization-otsake vain kun token
   non-empty) ja Pleyn julkaisun muistiinpanot (releases-JSON:n `body`) näytetään
