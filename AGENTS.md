@@ -77,6 +77,12 @@ asked to.
 
 (Newest on top, symptom -> cause -> fix.)
 
+- 2026-12-15: v1.2 — oma päivitystarkistus toimii nyt myös ilman tokenia
+  (ehto `Config.REPO_SLUG.length() > 0`, Authorization-otsake vain kun token
+  non-empty) ja Pleyn julkaisun muistiinpanot (releases-JSON:n `body`) näytetään
+  ennen asennusta (versionumero + vieritettävä muutosluettelo + Asenna/Ohita).
+  Uusi launcher-art (make-art.py): tumma pohja, vihreä pyöristetty play-nappi,
+  4x-ylinäytteistys + box-downsample (ei ulkoisia riippuvuuksia).
 - 2026-11-21: GitHub Actions -ajo v1.1 kaatui virheeseen "yes: standard output: Broken pipe"
   (exit 1; sama juurisyy kuin paikallinen exit 141) -> korjaus: build.sh:ssa `set +o pipefail` /
   `set -o pipefail` `yes | sdkmanager --licenses` -rivin ympärille. Korjauksen jälkeen ajo

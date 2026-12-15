@@ -17,7 +17,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -36,8 +40,8 @@ import java.net.URL;
  * "Pley-päivitys" -kuvake Android TV:hen.
  *
  * Järjestys: 1) tarkistetaan onko Pley-päivityksestä itsestään uudempi
- * versio GitHub-repon viimeisimmässä julkaisussa (hienojakoinen vain-luku-
- * token, Config.java); jos on, ladataan ja asennetaan se ensin, ja käyttäjä
+ * versio GitHub-repon viimeisimmässä julkaisussa (token valinnainen,
+ * Config.java); jos on, ladataan ja asennetaan se ensin, ja käyttäjä
  * avaa kuvakkeen uudelleen. 2) muuten haetaan Pleyn uusin Android-APK
  * GitHub-julkaisuista ja asennetaan se. Ajan tasalla olevasta versiosta
  * kerrotaan ja sulkeudutaan itsestään. Android vaatii aina yhden
@@ -52,6 +56,7 @@ public class UpdateActivity extends Activity {
     private static final String STATUS_ACTION = "fi.pleyupdate.STATUS";
     private static final String USER_AGENT = "pley-paivitys/1.0 (Android TV updater)";
 
+    private FrameLayout root;
     private TextView statusView;
     private final Handler main = new Handler(Looper.getMainLooper());
     private boolean receiverRegistered;
@@ -89,7 +94,7 @@ public class UpdateActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(13, 27, 42));
         statusView = new TextView(this);
         statusView.setTextColor(Color.rgb(226, 232, 240));
@@ -122,8 +127,8 @@ public class UpdateActivity extends Activity {
     }
 
     private void runTask() {
-        // --- 1) Oma päivitystarkistus (vain jos token asetettu) ---
-        if (Config.GITHUB_TOKEN.length() > 0 && Config.REPO_SLUG.length() > 0) {
+        // --- 1) Oma päivitystarkistus (aina kun REPO_SLUG asetettu) ---
+        if (Config.REPO_SLUG.length() > 0) {
             String mine = myVersion();
             JSONObject upd = null;
             try {
@@ -162,6 +167,7 @@ public class UpdateActivity extends Activity {
             JSONObject rel = findLatestPleyRelease();
             String newest = rel.getString("version");
             String url = rel.getString("url");
+            String body = rel.optString("body", "");
             String installed = installedPleyVersion();
 
             if (installed != null && installed.equals(newest)) {
@@ -171,9 +177,19 @@ public class UpdateActivity extends Activity {
                 return;
             }
 
-            String target = installed == null
-                    ? "asennetaan Pley " + newest
-                    : "Pley " + installed + " → " + newest;
+            // Näytä ensin julkaisun muistiinpanot; asennus vasta Asenna-painikkeesta.
+            showReleaseNotes(newest, installed, body, url);
+        } catch (Exception e) {
+            String m = e.getMessage();
+            show("Pleyn päivitys ei onnistunut:\n"
+                    + (m == null || m.isEmpty() ? e.toString() : m));
+        }
+    }
+
+    /** Lataa ja asenna Pleyn APK (ajetaan taustasäikeessä). */
+    private void runInstall(String url) {
+        try {
+            String target = "Pley " + nz(installedPleyVersion(), "?");
             show("Ladataan " + target + "…");
             File apk = download(url, false);
             show("Käynnistetään asennus…");
@@ -184,6 +200,109 @@ public class UpdateActivity extends Activity {
             show("Pleyn päivitys ei onnistunut:\n"
                     + (m == null || m.isEmpty() ? e.toString() : m));
         }
+    }
+
+    /**
+     * Näyttää uuden Pleyn julkaisun muistiinpanot ennen asennusta:
+     * versionumero, vieritettävä muutosluettelo ja Asenna/Ohita-painikkeet.
+     */
+    private void showReleaseNotes(final String newest, final String installed,
+                                  String body, final String url) {
+        main.post(new Runnable() {
+            @Override public void run() {
+                LinearLayout col = new LinearLayout(UpdateActivity.this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setBackgroundColor(Color.rgb(13, 27, 42));
+                col.setPadding(72, 56, 72, 56);
+
+                TextView title = new TextView(UpdateActivity.this);
+                title.setTextColor(Color.rgb(226, 232, 240));
+                title.setTextSize(30);
+                title.setText("Uusi Pley-versio: " + newest);
+                col.addView(title, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+
+                TextView sub = new TextView(UpdateActivity.this);
+                sub.setTextColor(Color.rgb(148, 163, 184));
+                sub.setTextSize(18);
+                sub.setPadding(0, 10, 0, 24);
+                sub.setText(installed == null
+                        ? "Pleytä ei ole asennettu — asennetaan versio " + newest + "."
+                        : "Asennettu nyt: " + installed + "  →  päivitys: " + newest);
+                col.addView(sub, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+
+                String notes = body == null || body.trim().isEmpty()
+                        ? "Julkaisussa ei ole muistiinpanoja."
+                        : body.trim();
+                TextView changelog = new TextView(UpdateActivity.this);
+                changelog.setTextColor(Color.rgb(203, 213, 225));
+                changelog.setTextSize(18);
+                changelog.setLineSpacing(0, 1.25f);
+                changelog.setText(notes);
+                ScrollView scroll = new ScrollView(UpdateActivity.this);
+                scroll.addView(changelog, new ScrollView.LayoutParams(
+                        ScrollView.LayoutParams.MATCH_PARENT,
+                        ScrollView.LayoutParams.WRAP_CONTENT));
+                col.addView(scroll, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+                LinearLayout buttons = new LinearLayout(UpdateActivity.this);
+                buttons.setOrientation(LinearLayout.HORIZONTAL);
+                buttons.setPadding(0, 28, 0, 0);
+                buttons.setGravity(Gravity.CENTER);
+
+                Button installBtn = new Button(UpdateActivity.this);
+                installBtn.setText("Asenna");
+                installBtn.setTextSize(20);
+                installBtn.setTextColor(Color.rgb(13, 27, 42));
+                installBtn.setBackgroundColor(Color.rgb(34, 197, 94));
+                installBtn.setPadding(48, 20, 48, 20);
+                installBtn.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        col.setVisibility(View.GONE);
+                        statusView.setVisibility(View.VISIBLE);
+                        new Thread(new Runnable() {
+                            @Override public void run() { runInstall(url); }
+                        }).start();
+                    }
+                });
+
+                Button skipBtn = new Button(UpdateActivity.this);
+                skipBtn.setText("Ohita");
+                skipBtn.setTextSize(20);
+                skipBtn.setTextColor(Color.rgb(226, 232, 240));
+                skipBtn.setBackgroundColor(Color.rgb(51, 65, 85));
+                skipBtn.setPadding(48, 20, 48, 20);
+                LinearLayout.LayoutParams skipLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+                skipLp.setMargins(32, 0, 0, 0);
+                skipBtn.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        show("Ohitettu — Pley pysyy versiossa "
+                                + nz(installed, "asentamatta") + ".");
+                        finishSoon(2500);
+                    }
+                });
+
+                buttons.addView(installBtn, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+                buttons.addView(skipBtn, skipLp);
+                col.addView(buttons, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+
+                root.addView(col, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT));
+                statusView.setVisibility(View.GONE);
+                installBtn.requestFocus();
+            }
+        });
     }
 
     private String myVersion() {
@@ -204,14 +323,18 @@ public class UpdateActivity extends Activity {
     }
 
     /**
-     * Pley-päivityksen oma uusin julkaisu (yksityinen repo: token vaaditaan).
-     * Palauttaa version assetin nimestä ja latausosoitteena assetin API-URL:n,
-     * jota haetaan tokenilla (browser_download_url ei toimi yksityisessä).
+     * Pley-päivityksen oma uusin julkaisu. Authorization-otsake lähetetään
+     * vain jos token on asetettu: yksityinen repo vaatii sen, julkinen
+     * toimii myös ilman. Palauttaa version assetin nimestä ja
+     * latausosoitteena assetin API-URL:n (browser_download_url ei toimi
+     * yksityisessä repossa).
      */
     private JSONObject findLatestUpdaterRelease() throws Exception {
         HttpURLConnection c = open("https://api.github.com/repos/"
                 + Config.REPO_SLUG + "/releases/latest");
-        c.setRequestProperty("Authorization", "Bearer " + Config.GITHUB_TOKEN);
+        if (Config.GITHUB_TOKEN.length() > 0) {
+            c.setRequestProperty("Authorization", "Bearer " + Config.GITHUB_TOKEN);
+        }
         try {
             if (c.getResponseCode() != 200) {
                 throw new IllegalStateException("GitHub vastasi HTTP " + c.getResponseCode());
@@ -248,7 +371,8 @@ public class UpdateActivity extends Activity {
             }
             JSONArray releases = new JSONArray(new String(readAll(c.getInputStream()), "UTF-8"));
             for (int i = 0; i < releases.length(); i++) {
-                JSONArray assets = releases.getJSONObject(i).getJSONArray("assets");
+                JSONObject rel = releases.getJSONObject(i);
+                JSONArray assets = rel.getJSONArray("assets");
                 for (int j = 0; j < assets.length(); j++) {
                     JSONObject a = assets.getJSONObject(j);
                     String name = a.getString("name");
@@ -256,7 +380,8 @@ public class UpdateActivity extends Activity {
                         return new JSONObject()
                                 .put("version", name.substring("pley-android-".length(),
                                         name.length() - ".apk".length()))
-                                .put("url", a.getString("browser_download_url"));
+                                .put("url", a.getString("browser_download_url"))
+                                .put("body", rel.optString("body", ""));
                     }
                 }
             }
@@ -299,7 +424,7 @@ public class UpdateActivity extends Activity {
     private File download(String urlText, boolean withToken) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(urlText).openConnection();
         c.setRequestProperty("User-Agent", USER_AGENT);
-        if (withToken) {
+        if (withToken && Config.GITHUB_TOKEN.length() > 0) {
             c.setRequestProperty("Authorization", "Bearer " + Config.GITHUB_TOKEN);
         }
         try {
