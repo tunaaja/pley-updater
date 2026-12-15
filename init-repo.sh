@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
-# init-repo.sh — luo pley-paivitys-projektille GitHub-repon ja käyttövalmiit
-# kytkennät (kertaluonteinen).
+# init-repo.sh — creates the GitHub repo for the pley-updater project and
+# wires up everything needed (one-time setup).
 #
-# Vaatimukset:
-#   - gh CLI asennettuna ja autentikoituna: `gh auth login` (rajoitettu
-#     SSH-avain tai token-asetus kysymysten mukaan)
-#   (Repo on julkinen: self-update ei tarvitse PAT-tokenia lainkaan.)
+# Requirements:
+#   - gh CLI installed and authenticated: `gh auth login` (restricted
+#     SSH key or token setup, follow the prompts)
+#   (The repo is public: the self-update needs no PAT token at all.)
 #
-# Mitä tekee:
-#   1. Luo julkisen repon OWNER/pley-updater (jos ei ole olemassa)
-#   2. git init + origin SSH-remoteen (oma deploy-avain, write-oikeus,
-#      jota git-sync-projects.sh ja cron käyttävät)
-#   3. Asettaa Actions-secretn KEYSTORE_BASE64 (allekirjoitusavain)
-#   4. Kirjoittaa ~/.config/pley-paivitys/repo (self-update lukee sen)
-#   5. Tekee ensimmäisen commitin ja pushin
+# What it does:
+#   1. Creates the public repo OWNER/pley-updater (if it doesn't exist)
+#   2. git init + origin remote via SSH (own deploy key, write access,
+#      used by git-sync-projects.sh and cron without a PAT)
+#   3. Sets the KEYSTORE_BASE64 Actions secret (signing key)
+#   4. Writes ~/.config/pley-paivitys/repo (the self-update reads it)
+#   5. Makes the first commit and push
 #
-# Käyttö:  ./init-repo.sh [OMISTAJA/pley-updater]
-#          (ilman argumenttia käyttää ~/.config/pley-paivitys/repo:tä tai
-#           gh-kirjautuneen tunnuksen oletusta)
+# Usage:  ./init-repo.sh [OWNER/pley-updater]
+#         (without an argument it uses ~/.config/pley-paivitys/repo or
+#          the logged-in gh user's default)
 set -euo pipefail
 
 SLUG="${1:-$(cat "$HOME/.config/pley-paivitys/repo" 2>/dev/null || true)}"
@@ -25,12 +25,12 @@ CFG_DIR="$HOME/.config/pley-paivitys"
 mkdir -p "$CFG_DIR"
 
 if ! command -v gh >/dev/null 2>&1; then
-  echo "VIRHE: gh CLI puuttuu. Asenna:" >&2
-  echo "  sudo apt-get install -y gh  (tai docs.github.com/github-cli)" >&2
+  echo "ERROR: gh CLI missing. Install:" >&2
+  echo "  sudo apt-get install -y gh  (or docs.github.com/github-cli)" >&2
   exit 1
 fi
 if ! gh auth status >/dev/null 2>&1; then
-  echo "VIRHE: gh ei ole kirjautuneena. Aja ensin: gh auth login" >&2
+  echo "ERROR: gh is not logged in. Run first: gh auth login" >&2
   exit 1
 fi
 
@@ -41,21 +41,21 @@ OWNER="${SLUG%%/*}"
 REPO="${SLUG#*/}"
 echo "Repo: $SLUG"
 
-# 1) Luo repo jos puuttuu
+# 1) Create the repo if missing
 if gh repo view "$SLUG" >/dev/null 2>&1; then
-  echo "OK: repo on jo olemassa"
+  echo "OK: repo already exists"
 else
-  echo "Luodaan julkinen repo $SLUG..."
-  gh repo create "$SLUG" --public || { echo "VIRHE: repon luonti epäonnistui" >&2; exit 1; }
+  echo "Creating public repo $SLUG..."
+  gh repo create "$SLUG" --public || { echo "ERROR: repo creation failed" >&2; exit 1; }
 fi
 
-# 2) git init + origin (SSH deploy-avaimella)
+# 2) git init + origin (SSH deploy key)
 if [ ! -d .git ]; then
   git init -b main >/dev/null
 fi
 KEY="$HOME/.ssh/pley-paivitys-deploy"
 if [ ! -f "$KEY" ]; then
-  echo "Luodaan deploy-avain $KEY..."
+  echo "Creating deploy key $KEY..."
   ssh-keygen -t ed25519 -f "$KEY" -N "" -C "rpi4-pley-paivitys-sync" >/dev/null
   gh repo deploy-key add "$KEY.pub" --repo "$SLUG" \
     --title "rpi4-sync" --allow-write
@@ -75,22 +75,22 @@ git remote add origin "git@github-pley-paivitys:$SLUG.git"
 
 echo "$SLUG" > "$CFG_DIR/repo"
 
-# 3) Actions-secreti (allekirjoitusavain; repo on julkinen, ei tokenia)
+# 3) Actions secret (signing key; the repo is public, no token needed)
 if [ -f release.keystore ]; then
   base64 -w0 release.keystore | gh secret set KEYSTORE_BASE64 --repo "$SLUG"
-  echo "OK: KEYSTORE_BASE64 asetettu"
+  echo "OK: KEYSTORE_BASE64 set"
 else
-  echo "HUOM: release.keystore ei löydy -> KEYSTORE_BASE64 jää asettamatta."
-  echo "      Generoi avain: keytool -genkeypair -keystore release.keystore \\"
+  echo "NOTE: release.keystore not found -> KEYSTORE_BASE64 not set."
+  echo "      Generate a key: keytool -genkeypair -keystore release.keystore \\"
   echo "        -alias pleyupdate -keyalg RSA -keysize 2048 -validity 10000"
-  echo "      ja aja tämä skripti uudelleen."
+  echo "      then run this script again."
 fi
 
-# 4) Ensisijainen commit + push
+# 4) First commit + push
 git add -A
-git commit -m "init: pley-paivitys v$(grep -o 'android:versionName="[^"]*"' AndroidManifest.xml | head -1 | cut -d'"' -f2)" >/dev/null 2>&1 || echo "Ei committavia muutoksia"
+git commit -m "init: pley-updater v$(grep -o 'android:versionName="[^"]*"' AndroidManifest.xml | head -1 | cut -d'"' -f2)" >/dev/null 2>&1 || echo "Nothing to commit"
 git push -u origin main
 
 echo
-echo "Valmis. Seuraavaksi:"
-echo "  git tag v<versio> && git push origin v<versio>   # Actions julkaisee"
+echo "Done. Next:"
+echo "  git tag v<version> && git push origin v<version>   # Actions publishes"

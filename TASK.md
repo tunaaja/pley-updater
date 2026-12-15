@@ -1,4 +1,4 @@
-# TASK: Build the Pley-päivitys APK on this Pi
+# TASK: Build the Pley Updater APK on this Pi
 
 ## Phase 0 — Verify environment
 
@@ -15,9 +15,9 @@
   (downloads ~500 MB, a few minutes on the Pi) — present those steps for
   approval before running.
 - Expected output: steps [1/5]...[5/5] and final
-  "Valmis: ~/pley-paivitys/pley-paivitys-<version>.apk (v<version>)".
-  Note: build.sh generates src/.../Config.java (token) automatically and
-  gitignores it; the token is not in git, do not print it.
+  "Done: ~/pley-paivitys/pley-updater-<version>.apk (v<version>)".
+  Note: build.sh generates src/.../Config.java (repo slug) automatically and
+  gitignores it.
 - If the Commit451 ARM64 installer step fails, report the error verbatim.
   Do not substitute third-party binaries from elsewhere.
 - On javac/aapt2/d8 errors: quote the exact errors back verbatim and stop.
@@ -27,12 +27,10 @@
 - If `git remote get-url origin` fails (first run), the repo does not exist
   yet. Check `gh auth status`: if the gh CLI is not logged in, stop and ask
   the user to run `gh auth login` first — that step is the user's alone.
-  Then run `./init-repo.sh` (present for approval): it creates the private
-  repo <owner>/pley-updater, the SSH deploy-key remote, Actions secrets
-  and the first push. If ~/.config/pley-paivitys/token is missing, stop and
-  ask the user to create the fine-grained PAT (Contents: read-only, this
-  repo only) in the browser and save it there; the script sets the
-  UPDATER_TOKEN secret from it.
+  Then run `./init-repo.sh` (present for approval): it creates the public
+  repo <owner>/pley-updater, the SSH deploy-key remote, the KEYSTORE_BASE64
+  Actions secret and the first push. The repo is public: no PAT/token is
+  needed anywhere anymore.
 - Commit and push, then tag: `git tag v<version> && git push origin v<version>`.
   Actions builds and publishes the release with the APK asset.
 - The user downloads the APK on their phone from the GitHub release page,
@@ -55,7 +53,8 @@
   is not set up yet and say so).
 - Mark this task DONE with today's date below.
 
-Status: DONE 2026-11-21 — APK pley-paivitys-1.1.apk rakennettu (aarch64, build-tools 36.0.0),
-repo tunaaja/pley-updater luotu, main + tag v1.1 pushattu, Actions julkaisi releasen v1.1
-(pley-paivitys-1.1.apk, release-allekirjoitus). TV-asennus jää käyttäjälle (release-sivulta +
-Send Files to TV).
+Status: DONE 2026-11-21 — APK pley-paivitys-1.1.apk built (aarch64, build-tools 36.0.0),
+repo tunaaja/pley-updater created, main + tag v1.1 pushed, Actions published release v1.1
+(pley-paivitys-1.1.apk, release-signed). TV install is the user's own routine (release page +
+Send Files to TV). Later releases v1.2..v1.7 followed the same flow; only the newest
+release is kept (old ones deleted).

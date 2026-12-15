@@ -36,5 +36,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME:-manual-$(date +%F)}"
-          gh release create "$TAG" pley-paivitys-*.apk \
+          gh release create "$TAG" pley-updater-*.apk \
             --title "Pley Updater $TAG" --generate-notes

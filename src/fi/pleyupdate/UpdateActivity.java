@@ -54,7 +54,7 @@ public class UpdateActivity extends Activity {
     private static final String PLEY_RELEASES_API =
             "https://api.github.com/repos/pley-media-server/pley/releases?per_page=15";
     private static final String STATUS_ACTION = "fi.pleyupdate.STATUS";
-    private static final String USER_AGENT = "pley-paivitys/1.0 (Android TV updater)";
+    private static final String USER_AGENT = "pley-updater (Android TV updater)";
 
     private FrameLayout root;
     private TextView statusView;
@@ -373,9 +373,15 @@ public class UpdateActivity extends Activity {
             for (int j = 0; j < assets.length(); j++) {
                 JSONObject a = assets.getJSONObject(j);
                 String name = a.getString("name");
-                if (name.startsWith("pley-paivitys-") && name.endsWith(".apk")) {
+                // Accept both the new prefix and the legacy one, so TVs still
+                // on v1.5/v1.6 (which match only "pley-paivitys-") keep working
+                // and we can still serve old versions during the transition.
+                String prefix = null;
+                if (name.startsWith("pley-updater-")) prefix = "pley-updater-";
+                else if (name.startsWith("pley-paivitys-")) prefix = "pley-paivitys-";
+                if (prefix != null && name.endsWith(".apk")) {
                     return new JSONObject()
-                            .put("version", name.substring("pley-paivitys-".length(),
+                            .put("version", name.substring(prefix.length(),
                                     name.length() - ".apk".length()))
                             .put("url", a.getString("browser_download_url"))
                             .put("body", rel.optString("body", ""))
@@ -386,7 +392,8 @@ public class UpdateActivity extends Activity {
         } finally {
             c.disconnect();
         }
-        throw new IllegalStateException("No pley-paivitys-*.apk in the latest release.");
+        throw new IllegalStateException(
+                "No pley-updater-*.apk (or legacy pley-paivitys-*.apk) in the latest release.");
     }
 
     /**

@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
-# Kääntää pley-paivitys-<versio>.apk:n Debianissa/Ubuntussa.
-# Toimii sekä x86_64 että arm64 (Raspberry Pi 4): ARM64:lla aapt2 ja zipalign
-# korvataan Commit451/android-arm-build-tools -projektin binääreillä, koska
-# Googlen SDK toimittaa ne vain x86_64-versiona.
+# Builds pley-updater-<version>.apk on Debian/Ubuntu.
+# Works on both x86_64 and arm64 (Raspberry Pi 4): on ARM64 the aapt2 and
+# zipalign binaries are replaced with the ARM64 builds from the
+# Commit451/android-arm-build-tools project, because Google ships them
+# x86_64-only.
 #
-# Versio luetaan AndroidManifest.xml:n android:versionName-attribuutista.
-# Nostaminen: muuta se (esim. 1.0 -> 1.1) ennen kääntöä; APK saa nimensä
-# siitä, ja Pley-päivitys-sovellus vertaa sitä omaan versioonsa.
+# The version is read from the android:versionName attribute in
+# AndroidManifest.xml. To release: change it (e.g. 1.0 -> 1.1) before
+# building; the APK is named after it, and the Pley Updater app compares it
+# against its own version.
 #
-# Sovelluksen itsensä päivitystarkistus (repo on julkinen, ei tokenia):
-#   ~/.config/pley-paivitys/repo    = esim. tunaaja/pley-updater
-#   (tai ympäristömuuttuja REPO_SLUG; se voittaa)
+# For the app's self-update check (the repo is public, no token needed):
+#   ~/.config/pley-paivitys/repo    = e.g. tunaaja/pley-updater
+#   (or the REPO_SLUG env var; it wins)
 #
-# Allekirjoitus: käyttää projektikansion release.keystorea jos on, muuten
-# luo/pitä paikallisen debug.keystoren. CI käyttää samaa release.keystorea
-# (Actions-secret KEYSTORE_BASE64), jotta kaikki versiot ovat allekirjoitettu
-# samalla avaimella eikä TV:n asennus blokkaudu allekirjoitusriitaan.
+# Signing: uses the project folder's release.keystore if present, otherwise
+# creates/keeps a local debug.keystore. CI uses the same release.keystore
+# (Actions secret KEYSTORE_BASE64) so that all versions are signed with the
+# same key and the TV does not block the install with a signature mismatch.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -28,23 +30,23 @@ ARCH="$(uname -m)"
 
 VERSION="$(grep -o 'android:versionName="[^"]*"' AndroidManifest.xml | head -1 | cut -d'"' -f2)"
 if [ -z "$VERSION" ]; then
-  echo "VIRHE: AndroidManifest.xml ei sisällä android:versionName-attribuuttia." >&2
+  echo "ERROR: AndroidManifest.xml has no android:versionName attribute." >&2
   exit 1
 fi
-OUT="pley-paivitys-$VERSION.apk"
+OUT="pley-updater-$VERSION.apk"
 
 CFG_DIR="$HOME/.config/pley-paivitys"
 REPO_SLUG="${REPO_SLUG:-$(cat "$CFG_DIR/repo" 2>/dev/null || echo "tunaaja/pley-updater")}"
 
 if ! command -v javac >/dev/null 2>&1; then
-  echo "JDK puuttuu: asennetaan..."
+  echo "JDK missing: installing..."
   sudo apt-get update -qq
   sudo apt-get install -y -qq openjdk-21-jdk-headless \
     || sudo apt-get install -y -qq openjdk-17-jdk-headless
 fi
 
 if [ ! -f "$PLAT" ]; then
-  echo "Android SDK:tä ei löytynyt polusta $SDK: ladataan..."
+  echo "Android SDK not found at $SDK: downloading..."
   mkdir -p "$SDK/cmdline-tools"
   if [ ! -d "$SDK/cmdline-tools/latest" ]; then
     curl -fsSL -o /tmp/clt.zip \
@@ -53,19 +55,19 @@ if [ ! -f "$PLAT" ]; then
     rm -rf "$SDK/cmdline-tools/latest"
     mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
   fi
-  # pipefail pois tältä riviltä: `yes` kuolee SIGPIPE:een (141) kun sdkmanager
-  # päättyy, ja pipefail+set -e luulisi sen virheeksi. Ilman pipefailia putken
-  # tila on sdkmanagerin oma (oikeanpuoleisin), joten todelliset virheet
-  # pysyvät havaittavina.
+  # pipefail off on this line: `yes` dies of SIGPIPE (141) when sdkmanager
+  # exits, and pipefail+set -e would treat that as an error. Without pipefail
+  # the pipe's status is sdkmanager's own (rightmost), so real errors are
+  # still caught.
   set +o pipefail
   yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null
   set -o pipefail
   "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" \
     "platforms;android-$API" "build-tools;$BT" >/dev/null
 
-  # ARM64: Googlen natiivit (aapt2, zipalign) eivät aja — vaihdetaan ARM-binääreihin.
+  # ARM64: Google's native binaries don't run — swap in the ARM64 builds.
   if [ "$ARCH" = "aarch64" ]; then
-    echo "ARM64: asennetaan aapt2/zipalign ARM64-binäärit (Commit451)..."
+    echo "ARM64: installing aapt2/zipalign ARM64 binaries (Commit451)..."
     curl -fsSL \
       https://raw.githubusercontent.com/Commit451/android-arm-build-tools/main/install.sh \
       -o /tmp/arm-build-tools-install.sh
@@ -73,7 +75,7 @@ if [ ! -f "$PLAT" ]; then
   fi
 fi
 
-# --- Config.java: repo-slug (ei gitin alle koskaan) ------------------------
+# --- Config.java: repo slug (never committed) --------------------------------
 SRC_CFG="src/fi/pleyupdate/Config.java"
 mkdir -p "$(dirname "$SRC_CFG")"
 cat > "$SRC_CFG" <<EOF
@@ -103,7 +105,7 @@ fi
 rm -rf build
 mkdir -p build/gen build/classes
 
-echo "[1/5] resurssit ($ARCH, versio $VERSION)..."
+echo "[1/5] resources ($ARCH, version $VERSION)..."
 "$BTD/aapt2" compile --dir res -o build/res.zip
 "$BTD/aapt2" link -o build/app.unsigned.apk -I "$PLAT" \
   --manifest AndroidManifest.xml --java build/gen build/res.zip \
@@ -134,6 +136,6 @@ fi
   --out "$OUT" build/app.aligned.apk
 
 echo
-echo "Valmis: $(pwd)/$OUT (v$VERSION)"
-echo "Eka asennus: siirrä TV:hen esim. Send Files to TV -sovelluksella ja asenna"
-echo "Julkaisu: git tag v$VERSION && git push origin v$VERSION  (Actions rakentaa ja julkaisee)"
+echo "Done: $(pwd)/$OUT (v$VERSION)"
+echo "First install: transfer to the TV e.g. with the Send Files to TV app and install"
+echo "Release: git tag v$VERSION && git push origin v$VERSION  (Actions builds and publishes)"

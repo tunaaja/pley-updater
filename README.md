@@ -10,7 +10,7 @@ this provides one.
 
 ## What happens when you open the icon
 
-1. **Self-update first:** the newest `pley-paivitys-<version>.apk` release
+1. **Self-update first:** the newest `pley-updater-<version>.apk` release
    of this repo is compared to the installed version. If newer, a release
    notes screen appears (new version, changelog, **Install** / **Skip**).
    Install → one "Install" tap on the system dialog → reopen the icon.
@@ -24,7 +24,7 @@ silent install is impossible without root.
 ## Installing on a TV (one time)
 
 1. On your phone, open this repo's **Releases** page and download the
-   newest `pley-paivitys-<version>.apk`.
+   newest `pley-updater-<version>.apk`.
 2. Install **Send Files to TV** on the phone and the TV; transfer the APK
    to the TV (on the TV: Send Files to TV → Receive).
 3. On the TV, install a file manager (e.g. Files by Google or X-plore) and
@@ -39,7 +39,7 @@ After that the icon updates itself whenever you open it.
 ## Building
 
 ```bash
-./build.sh    # -> pley-paivitys-<version>.apk
+./build.sh    # -> pley-updater-<version>.apk
 ```
 
 Works on x86_64 and arm64 (on Raspberry Pi 4 the SDK's aapt2/zipalign are
