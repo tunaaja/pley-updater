@@ -40,7 +40,7 @@ import java.net.URL;
  * "Pley Updater" icon for Android TV.
  *
  * Order: 1) check whether the updater itself has a newer version in the
- * GitHub repo's latest release (token optional, Config.java); if so, show
+ * (public) GitHub repo's latest release — no token needed; if so, show
  * that release's notes and install it first, then the user reopens the
  * icon. 2) otherwise fetch Pley's newest Android APK release, show its
  * notes, and install it. An up-to-date version is reported and the activity
@@ -50,6 +50,7 @@ import java.net.URL;
 public class UpdateActivity extends Activity {
 
     private static final String PLEY_PACKAGE = "com.formandelement.pley";
+    private static final String PLEY_PACKAGE_ALT = "com.pley.pley";
     private static final String PLEY_RELEASES_API =
             "https://api.github.com/repos/pley-media-server/pley/releases?per_page=15";
     private static final String STATUS_ACTION = "fi.pleyupdate.STATUS";
@@ -182,7 +183,7 @@ public class UpdateActivity extends Activity {
     private void runInstall(String url) {
         try {
             show("Downloading Pley…");
-            File apk = download(url, false);
+            File apk = download(url);
             show("Starting install…");
             install(apk);
             show("Confirm the install on screen (Install).");
@@ -197,7 +198,7 @@ public class UpdateActivity extends Activity {
     private void runSelfInstall(String url) {
         try {
             show("Downloading updater…");
-            File apk = download(url, true);
+            File apk = download(url);
             selfUpdated = true;
             show("Starting install…");
             install(apk);
@@ -333,27 +334,26 @@ public class UpdateActivity extends Activity {
     }
 
     private String installedPleyVersion() {
-        try {
-            PackageInfo pi = getPackageManager().getPackageInfo(PLEY_PACKAGE, 0);
-            return pi.versionName;
-        } catch (PackageManager.NameNotFoundException e) {
-            return null;
+        for (String pkg : new String[]{PLEY_PACKAGE, PLEY_PACKAGE_ALT}) {
+            try {
+                PackageInfo pi = getPackageManager().getPackageInfo(pkg, 0);
+                return pi.versionName;
+            } catch (PackageManager.NameNotFoundException e) {
+                // try the other package name
+            }
         }
+        return null;
     }
 
     /**
-     * The updater's own latest release. The Authorization header is sent only
-     * when a token is set: a private repo requires it, a public one works
-     * without. Returns the version parsed from the asset name, plus the
-     * asset's API URL (browser_download_url does not work for private repos),
-     * and the release's body/tag_name/published_at for the notes screen.
+     * The updater's own latest release (public repo, no token needed).
+     * Returns the version parsed from the asset name, the asset's
+     * browser_download_url, and the release's body/tag_name/published_at
+     * for the notes screen.
      */
     private JSONObject findLatestUpdaterRelease() throws Exception {
         HttpURLConnection c = open("https://api.github.com/repos/"
                 + Config.REPO_SLUG + "/releases/latest");
-        if (Config.GITHUB_TOKEN.length() > 0) {
-            c.setRequestProperty("Authorization", "Bearer " + Config.GITHUB_TOKEN);
-        }
         try {
             if (c.getResponseCode() != 200) {
                 throw new IllegalStateException("GitHub returned HTTP " + c.getResponseCode());
@@ -367,7 +367,7 @@ public class UpdateActivity extends Activity {
                     return new JSONObject()
                             .put("version", name.substring("pley-paivitys-".length(),
                                     name.length() - ".apk".length()))
-                            .put("url", a.getString("url"))
+                            .put("url", a.getString("browser_download_url"))
                             .put("body", rel.optString("body", ""))
                             .put("tag", rel.optString("tag_name", ""))
                             .put("published", rel.optString("published_at", ""));
@@ -445,12 +445,9 @@ public class UpdateActivity extends Activity {
         return c;
     }
 
-    private File download(String urlText, boolean withToken) throws Exception {
+    private File download(String urlText) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(urlText).openConnection();
         c.setRequestProperty("User-Agent", USER_AGENT);
-        if (withToken && Config.GITHUB_TOKEN.length() > 0) {
-            c.setRequestProperty("Authorization", "Bearer " + Config.GITHUB_TOKEN);
-        }
         try {
             InputStream in = c.getInputStream();
             long total = c.getContentLength();

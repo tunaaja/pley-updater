@@ -5,15 +5,13 @@
 # Vaatimukset:
 #   - gh CLI asennettuna ja autentikoituna: `gh auth login` (rajoitettu
 #     SSH-avain tai token-asetus kysymysten mukaan)
-#   - Hienojakoinen PAT (vain Contents: read-only, vain tälle relle)
-#     käyttäjän luomana selaimessa: Settings -> Developer settings ->
-#     Fine-grained tokens. Tallenna se: ~/.config/pley-paivitys/token
+#   (Repo on julkinen: self-update ei tarvitse PAT-tokenia lainkaan.)
 #
 # Mitä tekee:
-#   1. Luo yksityisen repon OWNER/pley-paivitys (jos ei ole olemassa)
+#   1. Luo julkisen repon OWNER/pley-paivitys (jos ei ole olemassa)
 #   2. git init + origin SSH-remoteen (oma deploy-avain, write-oikeus,
-#      jota git-sync-projects.sh ja cron käyttävät ilman PAT-tokenia)
-#   3. Asettaa Actions-secretit KEYSTORE_BASE64 ja UPDATER_TOKEN
+#      jota git-sync-projects.sh ja cron käyttävät)
+#   3. Asettaa Actions-secretn KEYSTORE_BASE64 (allekirjoitusavain)
 #   4. Kirjoittaa ~/.config/pley-paivitys/repo (self-update lukee sen)
 #   5. Tekee ensimmäisen commitin ja pushin
 #
@@ -24,7 +22,6 @@ set -euo pipefail
 
 SLUG="${1:-$(cat "$HOME/.config/pley-paivitys/repo" 2>/dev/null || true)}"
 CFG_DIR="$HOME/.config/pley-paivitys"
-TOKEN_FILE="$CFG_DIR/token"
 mkdir -p "$CFG_DIR"
 
 if ! command -v gh >/dev/null 2>&1; then
@@ -48,8 +45,8 @@ echo "Repo: $SLUG"
 if gh repo view "$SLUG" >/dev/null 2>&1; then
   echo "OK: repo on jo olemassa"
 else
-  echo "Luodaan yksityinen repo $SLUG..."
-  gh repo create "$SLUG" --private || { echo "VIRHE: repon luonti epäonnistui" >&2; exit 1; }
+  echo "Luodaan julkinen repo $SLUG..."
+  gh repo create "$SLUG" --public || { echo "VIRHE: repon luonti epäonnistui" >&2; exit 1; }
 fi
 
 # 2) git init + origin (SSH deploy-avaimella)
@@ -78,7 +75,7 @@ git remote add origin "git@github-pley-paivitys:$SLUG.git"
 
 echo "$SLUG" > "$CFG_DIR/repo"
 
-# 3) Actions-secretit
+# 3) Actions-secreti (allekirjoitusavain; repo on julkinen, ei tokenia)
 if [ -f release.keystore ]; then
   base64 -w0 release.keystore | gh secret set KEYSTORE_BASE64 --repo "$SLUG"
   echo "OK: KEYSTORE_BASE64 asetettu"
@@ -87,15 +84,6 @@ else
   echo "      Generoi avain: keytool -genkeypair -keystore release.keystore \\"
   echo "        -alias pleyupdate -keyalg RSA -keysize 2048 -validity 10000"
   echo "      ja aja tämä skripti uudelleen."
-fi
-if [ -s "$TOKEN_FILE" ]; then
-  gh secret set UPDATER_TOKEN --repo "$SLUG" < "$TOKEN_FILE"
-  echo "OK: UPDATER_TOKEN asetettu"
-else
-  echo "HUOM: $TOKEN_FILE puuttuu -> UPDATER_TOKEN jää asettamatta."
-  echo "      Luo hienojakoinen PAT (Contents: read-only, vain tämä repo)"
-  echo "      selaimessa ja tallenna se tiedostoon $TOKEN_FILE,"
-  echo "      sitten aja tämä skripti uudelleen."
 fi
 
 # 4) Ensisijainen commit + push
