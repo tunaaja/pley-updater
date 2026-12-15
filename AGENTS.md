@@ -77,6 +77,9 @@ asked to.
 
 (Newest on top, symptom -> cause -> fix.)
 
+- 2026-12-15: v1.6 — status näyttää nyt oman version käynnistyksessä
+  ("Pley Updater vX") ja "is up to date" -viestit jäävät näkyviin ~3 s
+  (finishSoon 2500->3500, self-check nukkuu 3 s ennen Pleyn tarkistusta).
 - 2026-12-15: Repo made public and renamed tunaaja/pley-updater; token system
   removed (no PAT, no UPDATER_TOKEN, no local token file); old releases
   deleted (v1.1/v1.2 APKs embedded a revoked PAT); README in English with

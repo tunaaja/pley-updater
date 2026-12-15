@@ -122,7 +122,7 @@ public class UpdateActivity extends Activity {
             return;
         }
 
-        show("Checking for updates…");
+        show("Pley Updater v" + myVersion() + "\n\nChecking for updates…");
         new Thread(this::runTask).start();
     }
 
@@ -150,6 +150,16 @@ public class UpdateActivity extends Activity {
                             upd.optString("tag", ""), upd.optString("published", ""), url);
                     return;
                 }
+                if (newest != null) {
+                    // Updater itself is up to date: keep the status visible ~3 s,
+                    // then continue to the Pley check.
+                    show("Pley Updater v" + mine + " is up to date.");
+                    try {
+                        Thread.sleep(3000);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
             }
         }
 
@@ -165,8 +175,8 @@ public class UpdateActivity extends Activity {
 
             if (installed != null && !isNewer(newest, installed)) {
                 // If the updater just updated itself, this shows on the next open.
-                show("Pley " + newest + " is already up to date.");
-                finishSoon(2500);
+                show("Pley " + installed + " is up to date.");
+                finishSoon(3500);
                 return;
             }
 
@@ -304,7 +314,7 @@ public class UpdateActivity extends Activity {
                         show(selfUpdate
                                 ? "Skipped — updater stays on " + nz(installed, "?") + "."
                                 : "Skipped — Pley stays on " + nz(installed, "not installed") + ".");
-                        finishSoon(2500);
+                        finishSoon(3500);
                     }
                 });
 
